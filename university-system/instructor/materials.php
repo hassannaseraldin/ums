@@ -1,0 +1,16 @@
+<?php
+require_once __DIR__ . '/../includes/auth.php';
+require_login(['instructor']);
+$uid=(int)current_user()['id'];
+if (isset($_POST['save_material'])) {
+    $sectionId=(int)post('section_id'); $title=post('title'); $description=post('description'); $link=post('file_path');
+    $stmt=$conn->prepare('INSERT INTO course_materials (section_id,title,description,file_path,uploaded_by) VALUES (?,?,?,?,?)');
+    $stmt->bind_param('isssi',$sectionId,$title,$description,$link,$uid); $stmt->execute(); $newId=$stmt->insert_id; $stmt->close();
+    log_action($conn,$uid,'Created material','course_materials',$newId); set_flash('success','Material saved.'); redirect_to('instructor/materials.php');
+}
+if (isset($_GET['delete'])) { $id=(int)$_GET['delete']; $stmt=$conn->prepare('DELETE course_materials FROM course_materials JOIN sections ON sections.id=course_materials.section_id WHERE course_materials.id=? AND sections.instructor_user_id=?'); $stmt->bind_param('ii',$id,$uid); $stmt->execute(); $stmt->close(); set_flash('success','Material deleted.'); redirect_to('instructor/materials.php'); }
+$sections=db_all($conn,"SELECT sections.id, courses.course_code, sections.section_code FROM sections JOIN courses ON courses.id=sections.course_id WHERE sections.instructor_user_id={$uid} ORDER BY sections.id DESC");
+$rows=db_all($conn,"SELECT course_materials.*, courses.course_code, sections.section_code FROM course_materials JOIN sections ON sections.id=course_materials.section_id JOIN courses ON courses.id=sections.course_id WHERE sections.instructor_user_id={$uid} ORDER BY course_materials.id DESC");
+$pageTitle='Course Materials'; include __DIR__ . '/../includes/header.php'; ?>
+<div class="grid grid-2"><section class="card"><h3>Add material</h3><form method="post" class="grid"><div class="form-group"><label>Section</label><select name="section_id"><?php foreach($sections as $row): ?><option value="<?= e($row['id']) ?>"><?= e($row['course_code'].' - '.$row['section_code']) ?></option><?php endforeach; ?></select></div><div class="form-group"><label>Title</label><input name="title" required></div><div class="form-group"><label>Description</label><textarea name="description"></textarea></div><div class="form-group"><label>File or link path</label><input name="file_path" placeholder="uploads/file.pdf or external URL"></div><button class="btn btn-primary" name="save_material">Save material</button></form></section><section class="card"><h3>Published materials</h3><div class="table-wrap"><table><thead><tr><th>Section</th><th>Material</th><th>Actions</th></tr></thead><tbody><?php foreach($rows as $row): ?><tr><td><?= e($row['course_code']) ?> - <?= e($row['section_code']) ?></td><td><?= e($row['title']) ?><div class="small muted"><?= e($row['description']) ?></div></td><td class="actions"><?php if($row['file_path']): ?><a class="btn btn-outline btn-sm" target="_blank" href="<?= e(base_url('material_view.php?id=' . $row['id'])) ?>">Open</a><?php endif; ?><a class="btn btn-danger btn-sm" data-confirm="Delete this material?" href="?delete=<?= e($row['id']) ?>">Delete</a></td></tr><?php endforeach; ?></tbody></table></div></section></div>
+<?php include __DIR__ . '/../includes/footer.php'; ?>

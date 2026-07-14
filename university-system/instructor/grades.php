@@ -1,0 +1,18 @@
+<?php
+require_once __DIR__ . '/../includes/auth.php';
+require_login(['instructor']);
+$uid=(int)current_user()['id'];
+if (isset($_POST['save_grade'])) {
+    $sectionId=(int)post('section_id'); $studentId=(int)post('student_user_id'); $type=post('grade_type'); $score=(float)post('score');
+    $stmt=$conn->prepare('INSERT INTO grades (section_id,student_user_id,grade_type,score) VALUES (?,?,?,?)');
+    $stmt->bind_param('iisd',$sectionId,$studentId,$type,$score); $stmt->execute(); $newId=$stmt->insert_id; $stmt->close();
+    log_action($conn,current_user()['id'],'Saved grade','grades',$newId); set_flash('success','Grade saved.'); redirect_to('instructor/grades.php');
+}
+if (isset($_GET['delete'])) { $id=(int)$_GET['delete']; $stmt=$conn->prepare('DELETE grades FROM grades JOIN sections ON sections.id=grades.section_id WHERE grades.id=? AND sections.instructor_user_id=?'); $stmt->bind_param('ii',$id,$uid); $stmt->execute(); $stmt->close(); set_flash('success','Grade deleted.'); redirect_to('instructor/grades.php'); }
+$sections=db_all($conn,"SELECT sections.id, courses.course_code, sections.section_code FROM sections JOIN courses ON courses.id=sections.course_id WHERE sections.instructor_user_id={$uid} ORDER BY sections.id DESC");
+$selectedSection=(int)($_GET['section_id'] ?? ($sections[0]['id'] ?? 0));
+$students=$selectedSection ? db_all($conn, "SELECT users.id, users.full_name FROM enrollments JOIN users ON users.id=enrollments.student_user_id WHERE enrollments.section_id={$selectedSection} ORDER BY users.full_name") : [];
+$grades=db_all($conn, "SELECT grades.*, users.full_name, courses.course_code, sections.section_code FROM grades JOIN users ON users.id=grades.student_user_id JOIN sections ON sections.id=grades.section_id JOIN courses ON courses.id=sections.course_id WHERE sections.instructor_user_id={$uid} ORDER BY grades.id DESC");
+$pageTitle='Grades'; include __DIR__ . '/../includes/header.php'; ?>
+<div class="grid grid-2"><section class="card"><h3>Record grade</h3><form method="post" class="grid"><div class="form-group"><label>Section</label><select name="section_id"><?php foreach($sections as $row): ?><option value="<?= e($row['id']) ?>" <?= $selectedSection===$row['id']?'selected':'' ?>><?= e($row['course_code'].' - '.$row['section_code']) ?></option><?php endforeach; ?></select></div><div class="form-group"><label>Student</label><select name="student_user_id"><?php foreach($students as $row): ?><option value="<?= e($row['id']) ?>"><?= e($row['full_name']) ?></option><?php endforeach; ?></select></div><div class="form-grid"><div class="form-group"><label>Grade type</label><select name="grade_type"><option value="Assignment">Assignment</option><option value="Quiz">Quiz</option><option value="Midterm">Midterm</option><option value="Final">Final</option></select></div><div class="form-group"><label>Score</label><input name="score" type="number" step="0.01" min="0" max="100" required></div></div><button class="btn btn-primary" name="save_grade">Save grade</button></form></section><section class="card"><h3>Recorded grades</h3><div class="table-wrap"><table><thead><tr><th>Course</th><th>Student</th><th>Type</th><th>Score</th><th>Actions</th></tr></thead><tbody><?php foreach($grades as $row): ?><tr><td><?= e($row['course_code']) ?> - <?= e($row['section_code']) ?></td><td><?= e($row['full_name']) ?></td><td><?= e($row['grade_type']) ?></td><td><?= e($row['score']) ?></td><td><a class="btn btn-danger btn-sm" data-confirm="Delete this grade?" href="?delete=<?= e($row['id']) ?>">Delete</a></td></tr><?php endforeach; ?></tbody></table></div></section></div>
+<?php include __DIR__ . '/../includes/footer.php'; ?>
